@@ -2,6 +2,7 @@
 name: fl-arx-pr-review
 description: End-to-end in-session flow for reviewing one or more RELATED pull requests handed to you together — usually a coordinated change split across repos (e.g. several PR URLs pasted with review intent). Understands all the PRs as one picture FIRST (what each solves, the cross-repo topology, the shared contract, each PR's seam), then pre-flights and reviews each with that shared context, then gives one consolidated report — all in the current session so findings stay live for discussion. Trigger when handed multiple PRs to review, or a single PR that is one half of a multi-repo change. Read-only: never posts or edits. For ardge repos.
 model: sonnet
+allowed-tools: Bash(~/.claude/skills/x-pr-review/scripts/pr-size.sh *), Bash(~/.claude/skills/arx-pr-pre-flight/scripts/pr-head-tree.sh *)
 ---
 
 # fl-arx-pr-review — ardge multi-PR Review Flow
@@ -238,7 +239,7 @@ full correctness pass on a three-line chart-value change.
 
 Its `A..B` range parameter takes the fetched base/head ref pair directly, so the PR head never has to
 be checked out, and it runs read-only in that mode (no auto-fix offer). Compose each invocation per
-`x-pr-review`'s four rules for it (head-side ref choice, three dots, cwd, fork heads), and launch it
+`x-pr-review`'s four rules for it (head-side ref choice, three dots, cwd, recording the head SHA), and launch it
 by that skill's timing rule: as soon as you can write the prompt's scrutiny list for that PR, before
 your own design critique of it — never right after the fetch with an empty list.
 
@@ -344,6 +345,6 @@ action taken on the PR.)
 - It does not run correctness itself when the repo is cloned locally — that goes to
   `x-code-review` on the fetched range (Step 3), with each side chosen per
   `x-pr-review`'s rules rather than hardcoded to `origin/…`: a local branch wins on the
-  head side, and a fork PR's head is `pr-<num>`. Inline correctness is only for a repo
+  head side, and otherwise the head is `pr-<num>`. Inline correctness is only for a repo
   with no clone.
 - It does not re-run the review at pre-flight (Step 2 metadata ≠ Step 3 review).

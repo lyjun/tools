@@ -2,6 +2,7 @@
 name: x-worktree
 description: Procedural walkthrough for git worktree workflows in this workspace. Use when creating a new worktree (git worktree add, also phrased colloquially as "issue folder", "issue 目錄", "幫我開一個 issue"), splitting one spec into several PRs on the same repo so a second branch is needed alongside an existing worktree, checking out someone else's PR branch to push fixes onto it during a review (「幫他改」「直接改他的 PR」), working under <workspace>/worktree/, cleaning up a worktree (after PR merge, or after pushing to someone else's PR), or any cross-repo worktree operation. Covers directory layout, branch naming rules, choosing the base branch, and cleanup including devcontainer teardown.
 model: haiku
+allowed-tools: Bash(~/.claude/skills/x-worktree/scripts/worktree-inventory.sh *)
 ---
 
 # Worktree Workflow
@@ -222,6 +223,7 @@ review 別人的 PR 時直接在他的 branch 上補 commit（例如文件修正
 
    其他情況一律跳過，並在回報寫明「遠端 branch 保留，原因 X」（PR 作者不是我／PR 還開著／PR 已關閉未 merge／查不到 PR／`gh` 查詢失敗）。不刪的預設是刻意的：多留一條 branch 隨時能手動刪，刪錯的要有人發現、再到 PR 頁面按 Restore branch 才救得回來。CLOSED 未 merge 也保留，因為它可能是放棄，也可能只是擱著，光看狀態分不出來
 8. 清掉 issue folder 殼層——**只能用 `rmdir`，不可 `rm -rf`**：
+   - 先單獨跑一次 `cd <workspace>/worktree`，讓 session 的工作目錄離開 issue folder；工作目錄還在裡面時，rmdir 會被內建檢查擋下來等確認
    - `rmdir <issue-folder>` 成功 → 完成
    - 失敗（`Directory not empty`）→ `ls -la <issue-folder>` 列出剩餘內容回報給使用者，由使用者決定保留哪些、刪哪些。常見保留物：跨 repo 的 `PLAN.md`、筆記、design doc。**禁止自行 `rm -rf` 通過障礙**
    - 用 `rmdir` 的理由：跑完 step 5 後 issue folder 理應只剩空殼，非空就是訊號（有刻意保留的 artifact，或 step 5 漏跑、有 untracked 殘留），需要看過再決定，不該無聲掩蓋

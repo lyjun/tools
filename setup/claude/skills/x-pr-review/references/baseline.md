@@ -1,17 +1,32 @@
 # Baseline 建立的執行細節
 
-`SKILL.md` 的〈Mandatory pre-step: establish baseline〉決定**要做什麼**與**在哪個 ref 上讀**;這份檔是那兩件事的執行細節,原文搬過來——`origin/<head>` 解析不出來時改用哪個 fetch 形式,以及本機沒有 clone 時怎麼 clone。開始建 baseline 之前讀完這份。
+`SKILL.md` 的〈Mandatory pre-step: establish baseline〉決定**要做什麼**與**在哪個 ref 上讀**;這份檔是那兩件事的執行細節,原文搬過來——head 用哪個 fetch 形式、為什麼,以及本機沒有 clone 時怎麼 clone。開始建 baseline 之前讀完這份。
 
-## Fetching the head when `origin/<head>` does not resolve
+## Fetching the head
 
-**That fetch form fails in two cases, not one:** a fork PR (the head is not a branch on the
-base remote) and **any PR whose branch was already deleted** — this workspace merges with
-`--delete-branch`, so every merged PR is in that state. `pull/<num>/head` covers all three,
-so prefer it whenever `origin/<head>` does not resolve. Check first — `gh pr view <num> --json headRepositoryOwner,headRefName` — and when the owner differs from the repo's, fetch the pull ref into a local branch instead and use **that** name as `<head>` everywhere below:
+Fetch the head through GitHub's pull ref into a local `pr-<num>` branch, for every PR, and use
+**that** name as `<head>` everywhere below:
 
 ```bash
-git fetch origin "pull/<num>/head:pr-<num>"    # then <head> is pr-<num>
+git fetch origin "+pull/<num>/head:pr-<num>"    # then <head> is pr-<num>
 ```
+
+**Why the pull ref, not `origin/<head>`:** the branch form fails in two cases — a fork PR (the
+head is not a branch on the base remote) and any PR whose branch was already deleted (merging
+with `--delete-branch` leaves every merged PR in that state). `pull/<num>/head` resolves in all
+of them, so one form covers every PR and the name is the same shape each time.
+
+**Why the `+`:** after the author force-pushes, the plain form is rejected as non-fast-forward
+(exit 1, measured) and the next round reaches for a new name such as `pr-<num>-r2`; those
+suffixed copies are what piled up. With `+`, every round overwrites the same `pr-<num>`.
+Because the name moves, write down the SHA of the head ref the baseline chose (`<head>` or
+`pr-<num>`) when you start reading the code, and never re-derive it from the name later.
+
+**A local branch named `<head>` still wins** (you checked the PR out to push fixes) — `SKILL.md`'s
+head-side rule is unchanged by this; `pr-<num>` is then only the remote's view.
+
+**Cleanup:** delete `pr-<num>` after you approve or merge the PR (`SKILL.md`〈approve 之前〉).
+A PR you only commented on keeps it for the next round.
 
 This has to be settled in step 1, not later: everything in step 2 reads at `<head>`, so a `<head>` that does not resolve takes the whole baseline with it.
 

@@ -2,6 +2,7 @@
 name: arx-pr-pre-flight
 description: Use before running a deep code review on a PR. Checks PR metadata (reviewer/assignee/labels, title, description), test completeness/over-testing, and documentation sync, then gates whether the PR is ready for a deep code review. Trigger on phrases like "pre-flight PR 123", "review 前先檢查 PR #456", "PR pre-check", "準備 review PR XXX", or whenever the user wants a structured pre-review pass before reviewing the code itself. Designed to suppress manufactured nits — empty findings are a valid and preferred outcome.
 model: sonnet
+allowed-tools: Bash(~/.claude/skills/arx-pr-pre-flight/scripts/pr-head-tree.sh *)
 ---
 
 # ARX PR Pre-Flight Skill

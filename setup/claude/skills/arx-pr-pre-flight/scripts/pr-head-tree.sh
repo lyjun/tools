@@ -25,7 +25,7 @@
 #
 # Both things this script creates are removed on exit, including on failure or interrupt:
 # the extracted tree, and the `pr-N` branch ref IF this run is what fetched it. A `pr-N`
-# that already existed is left alone — x-pr-review creates one deliberately for a fork PR
+# that already existed is left alone — x-pr-review creates one for every PR it reviews
 # and reads the head at it, so deleting that would pull the ref out from under a review in
 # progress.
 #

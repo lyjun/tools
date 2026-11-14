@@ -2,6 +2,7 @@
 name: x-code-review
 description: Review branch changes for correctness and security defects only — a local base..HEAD, or an explicit A..B range such as a fetched PR's origin/base...origin/head (single-project only; cross-repo mode reviews each repo's own base..HEAD and takes no range) — logic bugs, nil deref, error-handling/rollback gaps, security issues, caller-impact breakage, missing safety guards, regressions against git history, and CLAUDE.md violations. Quality, style, reuse, and efficiency are out of scope. Use during development or before PR submission.
 model: haiku
+allowed-tools: Bash(~/.claude/skills/x-code-review/scripts/range-detect.sh *)
 ---
 
 # Code Review

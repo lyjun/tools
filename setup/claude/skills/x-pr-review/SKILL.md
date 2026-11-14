@@ -2,6 +2,7 @@
 name: x-pr-review
 description: Unified code/PR review entry — (1) self-review of your own code or PR before submission, (2) first review of someone else's PR, (3) confirming a PR author's responses to your earlier review comments. Covers problem/solution comprehension, baseline setup, design critique, correctness/security (delegated), and reply confirmation. Read-only: produces a findings report for you to weigh; never auto-posts or edits. Use whenever the user says "review my code/PR", "幫我 review 這份改動", "review PR", "幫我 review PR", gives a PR URL with review intent, or asks to verify an author's replies ("同事回覆了幫我看", "確認作者有沒有處理到"). Always invoke for review requests even without "x-pr-review".
 model: sonnet
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/pr-size.sh *), Bash(~/.claude/skills/x-pr-review/scripts/pr-files.sh *)
 ---
 
 # Review
@@ -11,9 +12,11 @@ internal findings report for *you* to weigh — it never posts to the PR or edit
 code. Posting a review is a separate, explicit step (see Output model below and
 `references/publish-format.md`). It performs exactly two writes, both to git plumbing
 rather than to any repo's contents, and both announced when they happen: **cloning** a
-repo the review needs and has none of locally, and **fetching a fork PR's head into a
+repo the review needs and has none of locally, and **fetching the PR's head into a
 local `pr-<num>` branch ref** — the second lands inside an existing clone, so it is not
-covered by announcing the first. No file in any repo is edited.
+covered by announcing the first. `pr-<num>` is deleted again once you approve or merge
+the PR (see 〈approve 之前〉 below). No file in any repo is edited. The refutation brief saved to the session scratchpad
+(`references/refutation.md`) is outside every repo and is not one of the two.
 
 ## Step 0: Dispatch — determine the case first
 
@@ -33,7 +36,7 @@ correctness:x-code-review <A>...<B> → VERDICT <值>,N 則       或  correctne
 覆蓋:pr-files.sh VERDICT <值>,<M>/<M> 檔已標處置
 ```
 
-任一行寫不出來就不 approve;要偏離,先在報告裡寫明偏離哪一行、理由,交使用者決定。三行只進內部報告,不寫進貼出的 review(Template A 不列閘門結果)。送出 `gh pr review --approve` 的那一輪,先在文字裡把三行貼出來,再下指令;`--match-head-commit` 用的 `REVIEWED` 只能取三行裡寫的那個 SHA——使用者只回「ok, approve & merge」的短輪次,前面輪次的報告不算數。這一關寫成要產出的三行而不是提醒,是因為「中間級距要委派」早就寫在下面,卻在一次多輪的設計討論之後整段被跳過:作者照建議重寫、使用者說「approve & merge」的那一刻,路徑上沒有任何東西要求拿出 correctness 的結果。
+任一行寫不出來就不 approve;要偏離,先在報告裡寫明偏離哪一行、理由,交使用者決定。三行只進內部報告,不寫進貼出的 review(Template A 不列閘門結果)。送出 `gh pr review --approve` 的那一輪,先在文字裡把三行貼出來,再下指令;`--match-head-commit` 用的 `REVIEWED` 只能取三行裡寫的那個 SHA——使用者只回「ok, approve & merge」的短輪次,前面輪次的報告不算數。三行裡的 head 一律寫 commit SHA(baseline 選定的 head ref——`<head>` 或 `pr-<num>`——在開始讀碼時 `git rev-parse` 印出的值),不寫 `pr-<num>` 這個名字:它每次 fetch 都被覆蓋成 PR 當下的 head,merge 前重抓一次之後,`git rev-parse pr-<num>` 就等於作者剛推、沒審過的那一版,拿它當 `REVIEWED`,`--match-head-commit` 的核對永遠通過。**approve 或幫作者 merge 成功之後,同一輪接著刪掉這份 PR 的本機副本**:`git -C <repo> branch -D pr-<num>`。使用者已授權這一項,不必再問——它只是 `pull/<num>/head` 的副本,隨時抓得回來。只留 comment、還沒 approve 的 PR 保留它,下一輪複審用同一個名字重抓。這一關寫成要產出的三行而不是提醒,是因為「中間級距要委派」早就寫在下面,卻在一次多輪的設計討論之後整段被跳過:作者照建議重寫、使用者說「approve & merge」的那一刻,路徑上沒有任何東西要求拿出 correctness 的結果。
 
 It reports, in this order, `STATE`, `IS_DRAFT`, `AUTHOR`, `ME`, `ME_ENGAGED` (checked across
 review bodies, issue comments **and** inline review comments), `ENGAGED_AT`,
@@ -114,9 +117,9 @@ Full PR review. Read-only; cleanup is surfaced only as a high-bar comment, never
 ### Mandatory pre-step: establish baseline
 
 Before reviewing anything:
-1. Confirm the PR's base branch (`develop` / `main` / other) and `git fetch origin <base> <head>` to ensure both refs are current.
+1. Confirm the PR's base branch (`develop` / `main` / other) and fetch both sides: `git fetch origin <base> "+pull/<num>/head:pr-<num>"`. The head always lands in `pr-<num>` — same-repo PR or fork, open or merged — so every PR under review is recognisable by name in `git branch`.
 
-   **`origin/<head>` 解析不出來時,不要重試那個 fetch 形式** —— fork PR、以及任何 branch 已被刪掉的 PR(這個 workspace 用 `--delete-branch` 合併,所以每個 merged PR 都是)都會這樣,`pull/<num>/head` 三種都涵蓋。查法與 fetch 的形式見 `references/baseline.md`。這件事必須在 step 1 定案,不能拖:step 2 每一次讀都在 `<head>` 上,一個解析不出來的 `<head>` 會把整個 baseline 一起帶走。
+   **每份 PR 只用 `pr-<num>` 這一個名字,不加 `-r2`、`-new` 這類後綴。** 開頭的 `+` 讓作者重推之後的下一輪直接覆蓋同一個名字;少了它,fetch 被當成非 fast-forward 拒絕,後綴就是這樣被發明出來的。為什麼用 `pull/<num>/head` 而不是 `origin/<head>`,見 `references/baseline.md`。這件事必須在 step 1 定案,不能拖:step 2 每一次讀都在 `<head>` 上,一個解析不出來的 `<head>` 會把整個 baseline 一起帶走。
 2. Read all files modified in the PR **from the base branch version** to establish a comparison baseline.
    **Always read at a ref — `git show <ref>:<path>`, never the `Read` tool and never a
    working-tree `grep`.** Both read the files on disk, which are whatever branch the clone
@@ -126,7 +129,7 @@ Before reviewing anything:
    ref-reading form is `git grep <pattern> <ref>`.
    Pick `<ref>` per side:
    - **Base**: always `origin/<base>` (base is authoritative on the remote).
-   - **Head**: if a local branch matching `<head>` exists, use `<head>`; otherwise `origin/<head>`.
+   - **Head**: if a local branch matching `<head>` exists, use `<head>`; otherwise `pr-<num>`.
      Prefer local over PR remote on the head side: when the user has amended locally and not
      yet pushed, the local ref is the source of truth and the PR remote is stale.
 
@@ -150,7 +153,7 @@ Calibrate on the **hand-written** change size — generated and lock files are e
 the count, so `buf generate`'s output volume does not decide how closely a person reads:
 
 ```bash
-~/.claude/skills/x-pr-review/scripts/pr-size.sh --repo <path> --range <base>...<head>
+${CLAUDE_SKILL_DIR}/scripts/pr-size.sh --repo <path> --range <base>...<head>
 ```
 
 It prints `hand-written: N lines / M files` and the excluded list with a reason per file, and
@@ -194,12 +197,12 @@ Surface affected callers/consumers and call out backward-compatibility concerns 
 ### Then: comprehension → design critique → correctness → cleanup
 
 - **Comprehension** + **Design critique** + **race classification** — apply the shared sections below.
-- **Correctness/security** → **delegate to `x-code-review` whenever this repo has a local clone. The PR head does not need to be checked out.** Invoke it in this session with `Skill(x-code-review)` — do not wrap it in an `Agent`. Its Step 2 builds the review subagent (sonnet) with the prompt contract that the gates below are placed into; a wrapping agent becomes that subagent itself and skips the contract — on PR 249 it ran on the session model, skipped the `x-coding-standards` filter, and its disclosures never reached this report. **Launch it as soon as you can write its scrutiny list, not after your own review is done** — the pass is the longest step (14 min on a ~6000-line PR) and runs in the background while you do design critique. The **scrutiny list** is a required field of the delegation prompt, labelled "not conclusions — verify yourself": the mechanisms your first read of the diff flagged as risky (shared state between writers, write-before-validate ordering, credentials crossing hosts …). It is what makes early launch cost nothing — on manager PR 846, three of the areas it named became findings (two blocking, one follow-up) — so launching before you can write it (right after the fetch) trades that for a couple of minutes. What waits for your review to finish is the refutation subagent, which needs your candidates. After the baseline step's `git fetch`, the ref pair it needs already exists; hand it over as its documented `A..B` range parameter and it runs in explicit-range mode: it takes the range verbatim instead of deriving one from your local `HEAD`, reports a dirty working tree instead of stopping on it, and reports without offering auto-fix (correct for someone else's code). Four things to get right when composing the invocation:
+- **Correctness/security** → **delegate to `x-code-review` whenever this repo has a local clone. The PR head does not need to be checked out.** Invoke it in this session with `Skill(x-code-review)` — do not wrap it in an `Agent`. Its Step 2 builds the review subagent (sonnet) with the prompt contract that the gates below are placed into; a wrapping agent becomes that subagent itself and skips the contract — on PR 249 it ran on the session model, skipped the `x-coding-standards` filter, and its disclosures never reached this report. **Launch it as soon as you can write its scrutiny list, not after your own review is done** — on a large PR the pass is the longest step (14 min on a ~6000-line PR) and runs in the background while you do design critique. The **scrutiny list** is a required field of the delegation prompt, labelled "not conclusions — verify yourself": the mechanisms your first read of the diff flagged as risky (shared state between writers, write-before-validate ordering, credentials crossing hosts …). It is what makes early launch cost nothing — on manager PR 846, three of the areas it named became findings (two blocking, one follow-up) — so launching before you can write it (right after the fetch) trades that for a couple of minutes. What waits for your review to finish is the refutation subagent, which needs your candidates and this pass's survivors. After the baseline step's `git fetch`, the ref pair it needs already exists; hand it over as its documented `A..B` range parameter and it runs in explicit-range mode: it takes the range verbatim instead of deriving one from your local `HEAD`, reports a dirty working tree instead of stopping on it, and reports without offering auto-fix (correct for someone else's code). Four things to get right when composing the invocation:
 
-- **Pick the head side exactly as the baseline rule picks it** — `<head>` when a local branch of that name exists, `origin/<head>` otherwise. Hardcoding `origin/<head>` would point the deep correctness pass at the remote while your own source reads used the local ref, so the two halves of one review would examine different code and the deeper half would be the stale one.
+- **Pick the head side exactly as the baseline rule picks it** — `<head>` when a local branch of that name exists, `pr-<num>` otherwise. Hardcoding `pr-<num>` would point the deep correctness pass at the remote while your own source reads used the local ref, so the two halves of one review would examine different code and the deeper half would be the stale one.
 - **Three dots**, not two: two compares endpoints and turns base-side commits into inverted diffs.
 - **Name the repo with `--repo <path>` whenever cwd is not that repo.** Its mode detection reads cwd, so from a directory holding several repos a range now comes back as `VERDICT: error` (exit 1) listing the candidate repos — `--repo` is the only thing that resolves it, and neither the branch name nor the refs can supply it (`origin/develop` resolves in every repo here).
-- **A fork PR's head is not a branch on the base remote**, so `origin/<head>` will not resolve. Fetch it into a local ref first — `git fetch origin pull/<num>/head:pr-<num>` — and pass `pr-<num>` as the right side.
+- **Hand over the head ref, record its SHA.** The right side you pass is the ref the baseline chose (`<head>` or `pr-<num>`), but the `correctness:` gate line writes `<B>` as the SHA that ref resolved to when you started reading the code — the same value 〈approve 之前〉 records — and a later fetch moves `pr-<num>` to whatever the author pushed since.
 
 For a **re-review round** (you reviewed this PR before and the author has pushed since), pass your last-reviewed commit as the left side instead of the base — the full range would re-review everything you already cleared. The only state with no premise to run on is **no local clone of this repo at all**, and the baseline step above resolves that by cloning — so "remote PR" on its own is never the reason to skip delegation. Skipping it means the deep correctness pass never runs and the review degrades to whatever the diff reading happened to notice. Subject to the size gate above: do not delegate for the **small tier** unless the diff has non-trivial new logic. The Pre-finding verification gate **also applies to delegated findings** — the subagent does not inherit this skill's rules; include the eight checks in the delegation prompt explicitly, **after** that skill's own FIND/VERIFY/sweep instructions and labelled as additional gates on the survivors. They filter what VERIFY already kept; putting them earlier reads as a competing verdict scheme and the subagent has to guess which one governs. **Pass the eight checks only — not the tier classification that follows them**: the subagent's verdicts stay CONFIRMED / PLAUSIBLE and you map them to tiers here, so carrying the tiers along gives it two competing schemes. Translate what the subagent cannot see: check 1's "baseline rule" is the explicit-range read commands `x-code-review` already passes; `證據` and `問題` are the finding's failure-scenario and description fields (its output format has no `證據` field, so a literal reading drops every finding); check 6's dedup against the Output model stays here. **Neither check 7's skill-file arm nor its spec-repo arm travels** — that pass produces a defect report, so its only rule source is the project's own documents; pass check 7 as the project-document source alone (the gate's own division of labour, which is cut by 產物, says why). `x-code-review` returns findings tagged CONFIRMED / PLAUSIBLE — a PLAUSIBLE finding carries a concrete failure scenario, so map it to your **Follow-up** tier, not Drop.
 
@@ -224,7 +227,7 @@ Triggered by: "同事回覆了幫我看", "幫我 review 他的回覆", PR URL +
 2. **Read the author's responses** — check if they correctly understood each original comment
 3. **Look at the corresponding commits/diff** — verify the code matches the stated responses
 4. **Re-read the linked issues** — rerun `linked-issues.py` and read every linked issue through its last comment and every listed attachment again, then write the 〈Comprehension first〉 line (`讀到第 K/K 則…;附件開了 A/A`) into this round's report before judging the replies — a decision or a reading posted there can settle or reopen a finding. Do not limit this to comments newer than your last review: the earlier round may never have read the older ones, and its K/K line sat in an internal report this session does not have
-5. **作者在你上一輪之後 push 過 commit → 對新的部分跑 correctness 與反駁** —— 範圍的左邊界取最近一個寫過〈approve 之前〉correctness 行的 SHA,沒有就取 base(第一輪只談了設計、沒跑 correctness 時,沒被重寫的檔也從沒被檢查過),右邊界是現在的 head;呼叫方式照〈Case 2a〉re-review round 那段,但左邊界以本句為準,不取那段的 last-reviewed commit(那段的前提是上一輪已審過 correctness),size gate 量的是這個範圍;範圍內新增的散文行照樣送〈交出去之前要過一次獨立反駁〉的第二類。前四步只回答「作者有沒有回應到 comment」;作者照建議重寫設計時,新寫出的 code 從沒被 review 過。結果填進〈approve 之前〉那三行
+5. **作者在你上一輪之後 push 過 commit → 對新的部分跑 correctness 與反駁** —— 範圍的左邊界取最近一個寫過〈approve 之前〉correctness 行的 SHA,沒有就取 base(第一輪只談了設計、沒跑 correctness 時,沒被重寫的檔也從沒被檢查過),右邊界是現在的 head;呼叫方式照〈Case 2a〉re-review round 那段,但左邊界以本句為準,不取那段的 last-reviewed commit(那段的前提是上一輪已審過 correctness),size gate 量的是這個範圍;這個 pass 回來的 `issue` / `question` 照樣送〈交出去之前要過一次獨立反駁〉的第一類,範圍內新增的散文行照樣送第二類。前四步只回答「作者有沒有回應到 comment」;作者照建議重寫設計時,新寫出的 code 從沒被 review 過。結果填進〈approve 之前〉那三行
 
 Use the original comments as the verification framework; commits are supporting evidence, not the starting point.
 
@@ -298,18 +301,20 @@ Boundary between Follow-up and Drop is the test above: if you can name the concr
 
 ### 交出去之前要過一次獨立反駁
 
-Correctness 委派出去的那半有 FIND 與 VERIFY 分離,理由是判斷一個候選時不該用寫它時的同一套推理。design critique 自產的那半沒有這道分離——同一個 context 既提出主張又核可主張,而核可用的正是提出時的前提。所以**報告交出去之前**,送一個 read-only subagent,任務是**反駁**,不是複核。送兩類東西進去,它們的失效方向相反:一類是我提出來的主張要被推翻,另一類是改動裡**已經被當成真的**句子要被推翻。
+判斷一個候選時不該用寫它時的同一套推理,而報告裡的 finding 兩半都沒有這道分離。design critique 自產的那半,同一個 context 既提出主張又核可主張;委派出去的 correctness pass 也一樣——`x-code-review` 的 FIND、VERIFY 與 sweep 在同一支 subagent 裡跑,它在報告結尾自己揭露這一點,核可用的正是提出時的前提。所以**報告交出去之前**,送一個 read-only subagent,任務是**反駁**,不是複核。送兩類東西進去,它們的失效方向相反:一類是報告裡即將交出去的主張要被推翻,另一類是改動裡**已經被當成真的**句子要被推翻。
 
-- **一、自產的 finding** —— 落在 `issue` 兩級與 `question` 的自產項,它們的**主張**要被推翻。
+- **一、報告裡的 finding** —— 落在 `issue` 兩級與 `question` 的項目,自產的與委派回來的都算,它們的**主張**要被推翻。委派回來的送它轉寫成 atom 之後的版本,不送委派報告原文:要推翻的是即將交出去的那句,轉寫時照抄進來的錯也在那裡。
 - **二、這次 diff 改動的散文** —— `.md` 的新增行與程式碼註解的新增行,**逐行枚舉**,不挑「看起來像在講理由的句子」(關鍵字清單補不完,而漏掉的那句同樣是假的);裡頭**已經被當成真的**行為斷言要被推翻。
 
 第二類非送不可,因為**擋它的另外兩道關在這種失效下必然全綠**:下面〈Design critique〉的〈內部一致性〉比的是幾份敘述**互相**一致,而一句錯的理由通常被複製到註解、spec、tasks 好幾處、處處一致;委派出去的 correctness pass 對註解的定位是**判準**(`x-code-review/SKILL.md` 的 Code-comment compliance 準則,找的是 code 違反註解)與**降級依據**(同檔 cross-repo VERIFY 的 Intentional by design 與 PLAUSIBLE by default 兩條,引到註解就把候選 demote 成 design trade-off),兩個方向都以註解為真。所以一句寫錯的理由不但抓不到,還會讓引到它的 finding 一起消失。
 
 **spawn 之前讀 `references/refutation.md`**——兩類各要餵什麼、掃描用的兩條指令、verdict 三支、REFUTED 要回的 grep pattern 與副本清單、實跑的環境條件、兩類對「無法判定」相反的處置,都在那裡。憑印象組 prompt 會漏掉「可以離開 repo 實跑」與「判 REFUTED 前先寫出這句在哪個讀法下是對的」這兩條,而它們正是這一步的效力與假陽性防線所在。
 
-`nitpick` / `note` 不送——它們本來就不宣稱行為後果,沒有主張可以攻擊。**落在 small tier 的 diff 免送第一類**,與上面 correctness 委派用的是同一條校準:小又已驗證的改動不值得為它自產的 finding spawn 一個 subagent。
+`nitpick` / `note` 不送——它們本來就不宣稱行為後果,沒有主張可以攻擊。**落在 small tier 的 diff 免送第一類的自產項**,與上面 correctness 委派用的是同一條校準:小又已驗證的改動不值得為它自產的 finding spawn 一個 subagent。small tier 仍委派了 correctness pass 時(diff 有非平凡的新邏輯),它回來的項目照送。
 
-**整步跳過的條件是兩類都空**,不是其中一類空。第二類不吃 small tier 那條豁免:三行的 diff 一樣寫得下一句錯理由,而它的代價——下一個維護者照它決定修法與合併順序——不隨 diff 變小。兩類共用同一個 subagent,所以第一類被豁免、第二類非空時仍然只 spawn 一次。
+**反駁只送一次,在 correctness pass 回來之後。** 第一類要包含它的倖存項,所以 correctness 還沒回來就先等它,不另開第二輪。量過的耗時:correctness pass 中位數 1.4 分鐘、反駁約 5 分鐘,correctness 通常在自產 finding 寫完之前就已經回來,等它幾乎不延後報告。大 PR 上 correctness 可能要十幾分鐘,這時報告就晚那麼久——等它是無條件的,不先送。
+
+**整步跳過的條件是兩類都空**,不是其中一類空。第二類不吃 small tier 那條豁免:三行的 diff 一樣寫得下一句錯理由,而它的代價——下一個維護者照它決定修法與合併順序——不隨 diff 變小。兩類共用同一個 subagent,所以第一類的自產項被豁免、第二類非空時仍然只 spawn 一次。
 
 **跑過的痕跡不靠記得。** 第一類寫進每則 `issue` / `question` 的 atom 多出來的那行 `反駁:`;第二類寫進 ledger 那行的計數,`散文行 31 行 / 行為斷言 7 句:2 REFUTED、1 無法判定、4 CONFIRMED(3 則的引用落在 diff 外)`。兩者都是在寫報告的當下就看得見有沒有跑過,不必先想起有這個步驟——第二類尤其需要,因為 CONFIRMED 的句子不產生 atom,而那是多數,沒有計數時「掃過 0 句」與「這步沒跑」長得一模一樣。
 
@@ -337,7 +342,7 @@ Above 3000 changed files the API itself stops (GitHub caps that endpoint, `--pag
 included), so the script refuses and asks for the local clone instead:
 `pr-files.sh <owner>/<repo> <num> --local <path> --base <ref> --head <ref>`. **Pass the same
 two refs the baseline step chose** — `origin/<base>`, and `<head>` when a local branch of that
-name exists. Passing `origin/<head>` here while reading source at `<head>` splits the coverage
+name exists, `pr-<num>` otherwise. Passing a different head ref here than the one source was read at splits the coverage
 list from the reads, so the list would account for files the reads never saw.
 
 The count cross-check is the whole point of running a script here rather than a query: on a
@@ -401,7 +406,7 @@ Close with 2–3 numbered questions (accept + document / fix / "I considered thi
 
 When the run finishes, give the user an **internal report** (not posted, no edits) in 繁體中文, using engineering-standard terms (no invented or cross-domain words, e.g. not 病因).
 
-**交報告之前跑一次冷讀**(讀者 = PR 作者)。對象是每則 `issue` / `question` 會貼出去的那段,所以 2a 交報告時要附上貼文草稿(Template B),2b 的報告本來就照 Template C/A 寫(見〈Posting a review〉)。它問的是只拿到這段文字的作者說不說得出要改什麼;主張對不對是〈交出去之前要過一次獨立反駁〉的事。使用者是最後一關:看過、照回饋改完就貼,貼出時不重跑。結果寫進 ledger 那行。spawn 之前讀 `references/cold-read.md`。
+**交報告之前跑一次冷讀**(讀者 = PR 作者)。對象是每則 `issue` / `question` 會貼出去的那段,所以 2a 交報告時要附上貼文草稿(Template B),2b 的報告本來就照 Template C/A 寫(見〈Posting a review〉)。它問的是只拿到這段文字的作者說不說得出要改什麼;主張對不對是〈交出去之前要過一次獨立反駁〉的事。冷讀排在反駁處理完之後:反駁會刪句或改寫,冷讀要讀的是改完的那一版。使用者是最後一關:看過、照回饋改完就貼,貼出時不重跑。結果寫進 ledger 那行。spawn 之前讀 `references/cold-read.md`。
 
 **兩份產物的讀者缺的東西不一樣,所以欄位不一樣。** 使用者沒讀過這份 code,得先拿到「這段 code 在要求什麼」才判斷得了 finding 真假;作者就是訂那條要求的人,對他複述只佔篇幅。欄位歸屬:`程式要求` / `定級理由` / `反駁` 內部限定;`證據` 收進貼出版 `建議` 句尾的 `file:line`,以及(僅限觸發條件那一項)折進 `問題` 那句;`根因＋解法` 拆成貼出版的 `問題`(機制與圖)與 `建議`(修法);只有 `問題` 兩邊都在。新增欄位時補進這份對照,不要另立說法。這只管欄位歸屬,不是「凡作者已知就不寫」——Template A 的根因對齊仍然要用 reviewer 自己的話寫出來,approve 的重量建立在那上面(見 `publish-format.md`)。
 
@@ -433,7 +438,7 @@ When the run finishes, give the user an **internal report** (not posted, no edit
 - **根因＋解法**: cause and fix woven into ONE compact passage — 2–3 sentences, not a wall of text; enough that the reader opens the code holding both the why and the patch. (blocking findings / judgment calls)
 - **證據**: the facts you read — quoted line / value / sibling fact, each with `file:line`. REQUIRED for every blocking finding and every judgment call.
 - **定級理由**: the single fact that flips the severity. (judgment calls only) 觸發落在產品外(檔案系統故障、硬體、斷電)**不是自動降級的理由**——後果的輕重逐則判斷,斷電把資料檔寫成 0 bytes 導致永久 crashloop 那類就是產品外觸發、後果嚴重。觸發條件本身住在 `證據`(第 8 關),這一欄只寫它為什麼把嚴重度推到這一級。
-- **反駁**: 獨立反駁者的 verdict 與依據。REQUIRED for every `issue` / `question` atom(見上面「自產的 finding 要過一次獨立反駁」);那一步整步跳過時這一行寫跳過的理由。`nitpick` / `note` 沒有這一行。
+- **反駁**: 獨立反駁者的 verdict 與依據。REQUIRED for every `issue` / `question` atom,自產的與委派回來的都算(見上面〈交出去之前要過一次獨立反駁〉);那一步整步跳過時這一行寫跳過的理由;small tier 免送的自產項寫 `反駁:跳過,small tier 自產項`。`nitpick` / `note` 沒有這一行。
 
 **Follow-up 項一樣是 atom。** 同一組 `<icon> [F<n>] <label> · <category>` header、同樣要 `file:line`——`Follow-up` 分的是嚴重度,不是格式。寫成散文 bullet 時它讀起來像收尾的補充語句而不是一則 finding,使用者會整條略過,下一輪還要重講一次。(貼出去用 Template A 時 Follow-up 不帶 id——那是 arc 終點,見 `publish-format.md`;內部報告要帶,因為對話得指名它。)
 
@@ -503,5 +508,7 @@ LGTM 👍
 First-review (Case 2a) with open findings uses Template B — findings 掛在 `## Review recap` 下、用 `### <icon> [F<n>] <label>: <subject>` + 空行 + 問題 / 建議 + `file:line`。B 沒有「根因對齊」節、也沒有 catch-all 的「另：」;full form in `references/publish-format.md`.
 
 Post via `gh pr review` (approve / request-changes / comment). To edit an already-posted review body: `gh api --method PUT repos/<o>/<r>/pulls/<n>/reviews/<id>` (PUT, not PATCH — PATCH 404s).
+
+**貼出前,逐句對照反駁看過的版本。** 貼文草稿裡每則 `issue` / `question` 的 `問題` 與 `建議`,把其中每一句機制或後果敘述列成一張只放內部報告的對照表:左欄是貼文那句,右欄是送反駁時存下的那份檔裡對應的原句,找不到就寫「無」。標「無」的句子先送一支新的反駁 agent 驗過,或刪掉,才可以貼。報告交出後被追問而重寫的、修正時順手補的、寫貼文時新加的,都會在這張表上落到「無」,不必先想起那句是後來改的。實例:一則 finding 在 trace 之後被改寫,貼出版多了「Longhorn 從此寫不進這顆碟」,反駁看過的那份檔裡沒有這句,而它是錯的。
 
 **回報貼了什麼時,引那次指令回傳的 review id 或時間戳。** 打不出一個沒收到過的 id,所以少了它在寫的那句話裡就看得見——這比事後另跑一次查詢確認便宜也可靠。要擋的是把**打算做的事寫成已經做了**:草稿寫完、還沒有任何 post 指令跑過並回傳結果,就不存在「已貼上去」這件事,那句話不准寫。

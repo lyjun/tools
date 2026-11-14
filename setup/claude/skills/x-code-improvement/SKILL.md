@@ -2,6 +2,7 @@
 name: x-code-improvement
 description: Reviews branch changes with two parallel agents (reuse + altitude; quality + efficiency), applying project coding standards, then fixes issues found.
 model: haiku
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/diff-range.sh *)
 ---
 
 # Code Improvement
@@ -17,44 +18,18 @@ Reviews code changes within a specified commit range. Reads project and user cod
 
 ## Step 1: Detect modified files
 
-**Determine the diff range:**
-- If the user provided a commit range (e.g., `A..B`), put `RANGE="A...B"` (three-dot form) as the first line of the script below; the script keeps it and only auto-detects when `RANGE` is unset.
-- Otherwise, auto-detect the base branch.
-
-**Critical**: Pass the entire script below as a single Bash tool call — shell variables do not persist across separate calls. Run it inside the repo: when cwd is not the repo (a worktree folder holding several), make `cd <repo path> &&` its first line.
+Run the range script as one Bash call, with every value written out literally — no `cd`, no shell variables:
 
 ```bash
-CURRENT_BRANCH=$(git branch --show-current)
-echo "Current branch: $CURRENT_BRANCH"
-
-# Base: origin/ first — the main clone's local develop is often unpulled, and a stale base
-# pulls teammates' merged commits into the range
-BASE=""; for b in origin/develop develop origin/main main; do git rev-parse --verify -q "${b}^{commit}" >/dev/null && { BASE="$b"; break; }; done
-[ -n "$BASE" ] || BASE=$(git remote show origin 2>/dev/null | grep 'HEAD branch' | awk '{print $NF}')
-RANGE="${RANGE:-$BASE...HEAD}"
-# A user-given range must end at HEAD: the agents read and the fixer edits the working tree.
-L="${RANGE%%...*}"; R="${RANGE##*...}"
-if [ "$L" = "$RANGE" ] || [ -z "$L" ] || [ -z "$R" ]; then echo "ERROR: range must be A...B with both sides set: $RANGE"; exit 1; fi
-if ! git rev-parse --verify -q "${L}^{commit}" >/dev/null; then echo "ERROR: cannot resolve $L"; exit 1; fi
-if [ "$(git rev-parse "$R" 2>/dev/null)" != "$(git rev-parse HEAD)" ]; then echo "ERROR: right side $R is not HEAD - check out that branch first"; exit 1; fi
-echo "PROJECT=$(git rev-parse --show-toplevel)"
-echo "Base: $BASE"
-echo "Diff range: $RANGE"
-# Agents diff from here to the WORKING TREE, so uncommitted edits are reviewed too
-echo "DIFF_BASE=$(git merge-base "$L" HEAD)"
-
-echo ""
-echo "=== Committed changes ==="
-git diff --name-only $RANGE
-
-echo ""
-echo "=== Uncommitted changes ==="
-git diff --name-only HEAD
+${CLAUDE_SKILL_DIR}/scripts/diff-range.sh --repo <absolute repo path> [--range A..B]
 ```
 
-Keep three printed values; every subagent prompt below carries them as literal strings: `PROJECT=` in place of `<PROJECT>`, `DIFF_BASE=` in place of `<DIFF_BASE>`, `Diff range:` in place of `<RANGE>`. Subagents run in their own shell and cwd: no variable from this script exists there, and cwd is usually the worktree folder above the repo, so a bare `git` call fails or runs in another repo. Every git command in a subagent prompt is `git -C <PROJECT> ...`, and every file path is given under `<PROJECT>`. The diffs use `<DIFF_BASE>` with no right side, which compares against the working tree — a committed-only `<RANGE>` diff shows nothing for an uncommitted change, and the run would report "No issues to fix." having reviewed nothing.
+- `--repo`: the repo under review. Omit it only when cwd is inside that repo; from a worktree folder holding several repos the script stops with `VERDICT: error`.
+- `--range`: only when the user gave a commit range (two or three dots; the script normalizes to three). Without it the script auto-detects the base branch and uses `<base>...HEAD`. The right side must resolve to HEAD, because the agents read and the fixer edits the working tree.
 
-If the script printed `ERROR:`, report it and stop.
+Keep three printed values; every subagent prompt below carries them as literal strings: `PROJECT=` in place of `<PROJECT>`, `DIFF_BASE=` in place of `<DIFF_BASE>`, `Diff range:` in place of `<RANGE>`. Subagents run in their own shell and cwd: nothing from the script carries over there, and cwd is usually the worktree folder above the repo, so a bare `git` call fails or runs in another repo. Every git command in a subagent prompt is `git -C <PROJECT> ...`, and every file path is given under `<PROJECT>`. The diffs use `<DIFF_BASE>` with no right side, which compares against the working tree — a committed-only `<RANGE>` diff shows nothing for an uncommitted change, and the run would report "No issues to fix." having reviewed nothing.
+
+Read the last line. `VERDICT: ok` continues. `VERDICT: error` or `VERDICT: unavailable`: report the `ERROR:` line above it and stop.
 
 **Write the intent summary now, before Step 2.5 picks a path** — both paths' fixer needs it. Two or three sentences on what problem this change solves, from what this session already knows (the user's request, the issue, the PR description). If the session has none, run `git -C <PROJECT> log --right-only <RANGE>` and write it from those commit messages (`--right-only` because a three-dot log also lists the base side's commits); when they are too thin, say so in the summary.
 
