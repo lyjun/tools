@@ -9,6 +9,8 @@ Disciplines specific to this setup, extending principles.md (Karpathy 4 rules) f
 Subagent delegation:
 - Delegate for conclusions, not raw data, and only when the work repays a subagent re-establishing context: a wide sweep over unknown paths, or two or more independent tracks that can run in parallel. A few reads or searches stay in the main thread. Delegation a loaded skill's workflow specifies (a model-tier split, a mandated review or consistency pass) follows the skill. When the user wants to inspect data, present it directly
 - A delegation brief that may write files or read the web names the session scratchpad's absolute path and says "fetch pages with WebFetch, not curl": an agent left to guess writes under `~/.claude/` (a sensitive path, so the call stops for the user) and uses `curl`, which is not on the allow list
+- Every `Agent` call except a `fork` names `model`: an omitted one makes a general-purpose agent inherit the main session's model. Judgement, review and search take `sonnet`; `haiku` only for transcription or a summary with nothing to decide
+- The brief asks the agent to write its full result to a file in the scratchpad and reply with at most 20 lines — the conclusion and that file's path. A full report returned inline becomes main-thread context that every later turn re-reads
 - Explore agents: use ONLY when paths are unknown. Known paths → Read directly
 - Plan agents: only delegate when you haven't read the relevant code
 
@@ -87,3 +89,8 @@ Before building anything non-trivial:
 - **N=1 isn't confirmation** — a flaky bug needs deterministic repro (or repeated sampling) before "fixed." 觸發點不只 flaky bug: **正要交出一個機制結論**(「X 會導致 Y」「這樣改就會生效」)而手上只有一次成功的觀察時同樣命中。動作是寫出「反例長什麼樣」並實跑一次——跑不出反例才算確認, 一次成功只是一次成功
 - **Only then implement.** The expensive build→deploy loop comes after cheap validation, never instead — and reality contradicting the assumption is the loop working, not a detour.
 - **修正連續失敗有上限**（不限 non-trivial）— 同一個目標的修正(每次都改了東西; 原樣重跑不算)第 3 次仍失敗, 或(目標含多個問題時)第 2 次起還沒解決的問題數沒有比前一次少 → 停下, 不再做下一次。對每個未解決的問題寫一句裁決(不成立 / 延後 / 卡在做法本身), 交使用者決定下一步(換做法、換一支新 agent、補資訊)。每次嘗試在結論句之後寫一行 `修正 <N>/3：<改了什麼> → <驗證結果>`, 計數要看得到, 不靠記得。載入的 skill 或 reference 自己定了上限或停止條件時, 上限與停止條件照它的, 計數行照寫(分母換成它的上限; 它的停止條件不是次數時, 分母改寫成那個條件, 例 `修正 2/連續兩輪 blocking 即停`)
+
+## 7. Session Hygiene
+
+- Work counts as unrelated when the deliverable changes — e.g. from a PR review report to editing a skill or rule, or to another issue — however closely the topics are linked
+- When the user turns to work unrelated to the session so far — or the context-size hook reports the context over its limit and the new prompt starts such work — first write a handoff file to the scratchpad (state, decisions with the user's own words, next steps), then ask the user to `/clear` and resume from it. Do not start the new work in the old context: every request re-reads all of it

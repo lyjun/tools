@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# arx-vm — hypervisor-agnostic control of the ARX OS test VM.
+#
+# Backend is chosen by ARX_VM_BACKEND (parallels|qemu, default parallels); the VM by ARX_VM
+# (default arx-dev). Flow skills call only these commands, never prlctl/virsh directly.
+#
+#   VM lifecycle : start | stop [--kill] | status | info
+#   Snapshots    : snapshot <name> [desc] | snapshots | restore <id|name> | snapshot-delete <id|name>
+#   Hardware     : bootorder "<dev> <dev>" | add-nvme <sizeMB> | net-shared | memsize <MB>
+#   Network      : ip
+#   vTPM         : tpm-backup <dir>          (VM must be stopped)
+#   Console      : type [--char] "<text>" | line [--char] "<cmd>" | key <name|char>... | vt <N>
+#                  | cap <file.png>
+#                  type/line send the whole string in one batch; --char (or
+#                  ARX_VM_TYPE_MODE=char) sends one key per call instead.
+#   qemu only    : install --manifest <ver> [--force] | init status|progress|deploy --yes
+#                  | run-job [<script> [wait]] | tpm-check | tpm-restore --yes | purge-media --yes
+#                  | wait-ready | checkpoint [<snapshot>] [--user <name>]
+#                  | upgrade-watch start|stop|summary [--tag <t>] [--minutes <n>]
+#                  | check flux|pulls|db|otel|baseline|checkpoint [--since <t>] [--user <n>] ...
+#                  | web-login | test-user create <name> --yes | test-user get <name>
+#                  | fail2ban get|off --yes | guest-ssh-key [<pub>] | guest-ssh <cmd...>
+#                  | guest-sudo-nopasswd --yes   (option; only after the user approves)
+#                  | screen <file.png> | tty-key <qemu key>... | tty-type "<text>" | tty-login [N]
+#                  | add-nvme [sizeMB] (VM running: hot-plugs a sparse NVMe, nvme1n1) | del-nvme
+#                  (VGA console through a dedicated HMP socket: vt <N> switches ttyN, cap x.png = screen;
+#                  key/type/line stay on the serial console)
+#                  (qemu: snapshot [--state "<ssh=on fail2ban=off ...>"] powers the VM off and
+#                  copies its files; restore [--no-wait])
+#
+# restore / snapshot-delete / stop are destructive or disruptive: the calling skill must get the
+# user's confirmation first. This script does not prompt.
+# Portable to bash 3.2 (macOS system bash).
+set -eo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BACKEND="${ARX_VM_BACKEND:-parallels}"
+VM="${ARX_VM:-arx-dev}"
+BACKEND_FILE="$HERE/backends/$BACKEND.sh"
+[ -f "$BACKEND_FILE" ] || { echo "arx-vm: unknown backend '$BACKEND'" >&2; exit 2; }
+# shellcheck source=/dev/null
+. "$BACKEND_FILE"
+
+usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  start)           vm_start ;;
+  stop)            vm_stop "$@" ;;
+  status)          vm_status ;;
+  info)            vm_info ;;
+  snapshot)        vm_snapshot "$@" ;;
+  snapshots)       vm_snapshots ;;
+  restore)         vm_restore "$@" ;;
+  snapshot-delete) vm_snapshot_delete "$@" ;;
+  bootorder)       vm_bootorder "$@" ;;
+  add-nvme)        vm_add_nvme "$@" ;;
+  net-shared)      vm_net_shared ;;
+  memsize)         vm_memsize "$@" ;;
+  ip)              vm_ip ;;
+  tpm-backup)      vm_tpm_backup "$@" ;;
+  type|line)
+    [ "${1:-}" = "--char" ] && { ARX_VM_TYPE_MODE=char; shift; }
+    # A backend may send a line in one call (con_line) instead of text + Enter.
+    if [ "$cmd" = line ] && declare -F con_line >/dev/null; then con_line "$*"
+    else con_type "$*"; if [ "$cmd" = line ]; then con_key enter; fi; fi ;;
+  key)             for k in "$@"; do con_key "$k"; done ;;
+  vt)              con_vt "${1:?vt <N>}" ;;
+  cap)             con_cap "${1:?cap <file.png>}" ;;
+  ""|-h|--help|help) usage ;;
+  # Backend-specific commands (vm_ext returns 2 for one it does not know).
+  *)               declare -F vm_ext >/dev/null || usage
+                   rc=0; vm_ext "$cmd" "$@" || rc=$?
+                   [ "$rc" != 2 ] || usage
+                   exit "$rc" ;;
+esac

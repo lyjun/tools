@@ -158,6 +158,11 @@ the change (see the `產品規格` bullet below for where it lives). Then state,
     這步之後手上有什麼。拓樸圖回答的是「repo 之間怎麼接」,回答不了「這個東西從哪來、經過
     誰、最後被誰用掉」,而後者才是不碰這個領域的讀者真正缺的。判準:briefing 裡出現了一個
     貫穿兩個以上 repo 的具體物件,就走一遍它的一生。
+    **這一段的後半固定是進入點流程,沒有物件可追時就只有這半。** 內容是 Step 3 每次呼叫
+    `x-pr-review` 時,它〈Comprehension first〉產出的〈改動前後的流程〉;Step 4 組 Overall
+    picture 時把各份 PR 的合成整組一份,同一個入口出現在兩份以上 PR 時合成一張。這半到
+    Step 4 才填,報告裡空著就是沒寫完。生命週期沿著物件走,不產生那個物件的入口不會出現在
+    前半——後半就是為了它們。
 
 **Repo-local 詞彙在 briefing 第一次出現就要標歸屬**,寫成
 `unwrap core`(arx-go-trust 的 `internal/trustd/unwrap.Core`,與 arx-platform-core 無關),
@@ -302,7 +307,7 @@ For multiple PRs, structure it:
 
 0. **規格出處** — 報告第一行。照抄 Step 1 產品規格列的連結,寫成「這組 PR 對應 <規格名> — <連結>」;
    對應多份規格就一份一行,沒有對應規格就照抄「查過需求 repo,沒有對應規格」。
-1. **Overall picture** — the Step 1 briefing, verbatim or tightened: topology, shared contract, the product-spec anchor, the object's lifecycle, timing. This slot is where that briefing lands, which is why Step 1 does not emit it on its own; do not write a second, narrower version here.
+1. **Overall picture** — the Step 1 briefing, verbatim or tightened: topology, shared contract, the product-spec anchor, the object's lifecycle, the entry-point walk (進入點清單 + 每個入口的 base 對 head 表), timing. This slot is where that briefing lands, which is why Step 1 does not emit it on its own; do not write a second, narrower version here.
 2. **Seam verdicts** — the core; each cites both sides' `file:line`.
 3. **Per-PR sections** — one per PR, headed by `repo#number`.
 

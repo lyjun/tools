@@ -67,7 +67,7 @@ current head answers it outright.
 
 ## Comprehension first (Case 1 & 2a — before any critique)
 
-Before reading the changed code or raising findings, state in 1–3 lines: **what problem does this change solve, and what is the solution approach?** Source it from the PR description / commit messages / linked issue. (The format-change before→after, the outer-edge block and the layer-handoff walked case below sit outside this limit.)
+Before reading the changed code or raising findings, state in 1–3 lines: **what problem does this change solve, and what is the solution approach?** Source it from the PR description / commit messages / linked issue. (The format-change before→after, the outer-edge block, the layer-handoff walked case and the entry-point walk below sit outside this limit.)
 
 **另外找出這個改動歸哪一份產品規格管,寫出規格的 `檔案:行` 與整份規格的 GitHub 連結(`https://github.com/ardge-labs/ardge-project-issues/blob/main/<路徑>`,路徑中的空白寫成 `%20`),或寫「查過需求 repo,沒有對應規格」。** PR 描述與 linked issue 講的是作者要解什麼,規格講的是產品答應了什麼,兩者不同,而 finding 的定調常掛在後者:linked issue 一句「使用者能修改既有 bond」可以讀成成員編輯,而規格上只有綁定與整個解除兩個操作,同一組改動最大的一則 finding 因此從「補一道檢查」變成「這條路該不該存在」。判準是這個改動有沒有使用者看得到的操作,有就一定有規格。本 workspace 的需求 repo 是 `ardge-project-issues/`,分 `system-application/<app>/` 與 `system-mechanism/`;引用它的 finding 依第 7 關的第三類來源處理。
 
@@ -93,6 +93,15 @@ No field involved (a pure status-code change) → write `欄位:無(走錯誤路
 「proto 沒變」 is not a substitute for the 欄位 line. It says the schema did not move; the reader still cannot tell an existing field newly filled from a new one, and reads it as a new format — the block puts 既有 and the client's own name in front of them before any sentence uses the field. Measured on one review: a report carrying only 「proto 沒變」 was read that way, and of five fresh reruns under the earlier wording the two that wrote only that sentence repeated it, while the three that stated the field already existed did not.
 
 **Layer-handoff claims: walk one case before and after.** When your own 理解 draft contains a sentence of the shape "A computes / writes X, but B does not see it, sees a stale value, reads it before A writes it, overwrites it, or sees it when it should not" — in a 中文 draft the literal signals are `看不到`、`讀不到`、`拿不到`、`讀到舊的`、`沒傳到`、`沒帶過去`、`被蓋掉`、`順序不同` — follow the 1–3 lines with one concrete case walked twice — before the change and after — one line per step, listing only the values that change at that step (what the consumer reads, plus the final outcome). Write it as a fenced ```text block; the diagram term check in 〈Repo-local 詞彙〉 applies to it. It lives in the internal report only; the posted recap stays one to two sentences, since the author already holds the flow.
+
+**改動前後的流程:每個進入點各走一次。** small tier 以外一律做,寫進 `理解`,分兩步,兩步的產物都要出現:
+
+1. **列進入點。** diff 改到的每個非測試函式,用 `git grep` 找它的呼叫者,一路往上找到外部觸發的入口——RPC / HTTP handler、CLI 指令、背景迴圈或 timer、開機或啟動時跑的步驟。每個入口一列:`<入口> file:line → … → <改到的函式>`。新函式還沒有呼叫者時寫「無呼叫者」。清單是從 diff 機械地推出來的,不是從 PR 描述挑的——描述只會寫作者設計的那條主線。
+2. **每個入口走一次 base 對 head。** 一個入口一張 fenced ```text 表,左欄 base、右欄 head,一步一列,從入口被觸發開始走到流程結束。每一步寫它讀、寫、啟動或重啟了什麼(目錄、檔案、狀態、服務);head 與 base 不同的列在行尾標 `◀`;某一步的 `失敗:` 行 base 與 head 不同時,那一步也標 `◀`。每個會失敗的步驟底下加一行 `失敗:<之後每個狀態是什麼>`,base 與 head 各寫一次——失敗後誰清理、在哪裡清、使用者看不看得到,都寫在這一行。這一行寫進的每個標記檔、旗標或狀態欄位,用 `git grep` 找出讀它的程式,把讀取者讀到之後做的動作接著寫進同一行,一路追到沒有新的動作為止;讀取者是第 1 步那幾種外部觸發的入口時,寫出它什麼時候觸發;不是時,再往上找它的呼叫者直到那種入口,寫出那個入口什麼時候觸發。
+
+兩個入口走出來完全相同時合成一張,寫明合了哪幾個。入口超過 5 個時,先完整走經過 diff 改動最多的那幾條;其餘入口只要有任何一步標得出 `◀`,照樣列表,但只列標 `◀` 的步驟與它們的 `失敗:` 行;只有 base 與 head 完全相同的入口,才能寫成一行「與 <入口> 相同」。
+
+理由:「一個物件的一生」這種說明沿著物件走,不產生那個物件的入口就不會出現。實例:一組 stacked PR 讓某條升級路徑把目標 manifest 先存成 pending;五次獨立重寫生命週期段,五次都只寫了那條路徑,沒有一次走另一條由本機自己發起、不產生 pending 的升級——而 diff 正好在那條路徑的八個失敗出口加了背景換回工具的行為,直到使用者在討論中追問初始化前後的差異才浮上來。
 
 ---
 
@@ -377,10 +386,26 @@ Look beyond code quality — actively examine the design decisions:
 - **前提驗證**: Does the problem statement's assumption hold? Backed by real cases, or defensive assumption?
 - **根因對齊**: Does the solution target the root cause, or work around it? (e.g., cleaning up at the consumer instead of fixing at the source)
 - **背景完整性**: Does the description give reviewers enough context? Can someone unfamiliar with the domain follow the causal chain? 下面兩件由 reviewer 自己補進 `理解`,不等描述提供:
-  - 改動新增了一個自動動作(重建、重試、清理、恢復)時,寫一行使用者手動操作的路徑(停止、刪除、各種重開機入口)會不會碰到它,附擋住或放行那條路徑的 `file:line`。
+  - 自動動作與手動路徑的碰撞,寫在下面〈失敗出口與自動動作表〉的最後一欄。
   - 以 `git log -S '<字串>' origin/<base>` 查出讓這個缺口成立的每一個條件(例:讓某種狀態沒有任何分支處理的判斷式、關掉原有保護的設定、決定缺口有多大的常數或閾值)各是哪個 commit 帶進來的,每一個寫出 commit、日期與作者;查不到就寫出用過的字串。
 - **內部一致性**: Are the PR description, code comments, and function docstrings consistent with each other?
 - **分支對比驗證**: When comparing behavior between two code paths, cite the file:line of each path's data producer — not just the local code inside each branch. Producers are where invariants (sort order, state lifecycle, ctx ownership) get established; branch internals are only consumers. Looking only at branch-internal code yields false symmetry conclusions ("branch A does X, branch B doesn't") when the invariant was actually set upstream.
+
+**失敗出口與自動動作表(small tier 以外必填,寫進內部報告)。** 從 diff 列出這次新增或改了行為的每一個**失敗出口**(回錯誤、rollback、cleanup、discard 的分支)與每一個**自動動作**(背景迴圈、喚醒、重試、timer、啟動或開機時補做),一個一列。〈理解〉那張進入點流程表上標 `◀` 的失敗行都要在這裡有一列。七欄都填,查不到寫「未查:<原因>」,不留空:
+
+| 欄 | 寫什麼 |
+|---|---|
+| 位置 | `file:line` |
+| 做什麼 | 動到哪些檔案、目錄、binary、服務 |
+| 依據 | 規格或 linked issue 哪一段要求它;沒有就寫「無」。規格沒寫不等於允許——判準改成使用者合理的預期 |
+| 看得到嗎 | 發生時使用者在哪個畫面、進度或錯誤訊息看得到;只寫 log 算「看不到」 |
+| 同一故障點 | 它要成功需要的條件(網路、某個服務、某個分割區可寫)是不是正是觸發它的那個失敗原因 |
+| 與同流程一致嗎 | 同一流程其他步驟失敗時是往前接續還是還原;這一列跟它們一樣嗎 |
+| 手動路徑 | 固定兩格各寫「會不會撞上、撞上之後最後是什麼狀態」:(a) 使用者重試同一個操作;(b) 這個自動動作還沒完成時,使用者發起同類操作。其餘手動路徑(停止、刪除、重開機)照需要加,附擋住或放行它的 `file:line` |
+
+「依據」寫「無」、「看得到嗎」寫「看不到」、「同一故障點」寫「是」、「與同流程一致嗎」寫「不一致」、「手動路徑」寫出撞上後狀態錯誤的,每一格都是一個設計疑慮候選,照常過 Pre-finding verification gate。
+
+理由:讓審查者自己決定要不要想、要想哪些手動路徑,實測會漏。在一份新增「失敗後由背景迴圈換回舊版工具」的 PR 上,五次獨立審查都寫了「自動動作 vs 手動路徑」那一行,列的都是重開機、重啟服務、出廠重設,沒有一次列「使用者重試同一個升級」;對還原本身在背景跑、沒有 UI、需要的網路正是升級失敗的原因,只有一次提出。
 
 ### Race / concurrency findings: classify before commenting
 
@@ -416,7 +441,7 @@ When the run finishes, give the user an **internal report** (not posted, no edit
 
 報告第一行是規格出處,獨立一行、不算進〈理解〉:照抄上面 Comprehension first 找到的連結,寫成「此 PR 對應 <規格名> — <連結>」,沒有對應規格就照抄「查過需求 repo,沒有對應規格」。
 
-1. **理解** — the problem this change solves + the solution approach (1–3 lines, matching *Comprehension first*, plus the format before→after / outer-edge block / layer-handoff walked case when they apply), then one line of judgment: direction right? mergeable? needs changes?
+1. **理解** — the problem this change solves + the solution approach (1–3 lines, matching *Comprehension first*, plus the format before→after / outer-edge block / layer-handoff walked case when they apply, and the entry-point walk outside the small tier), then one line of judgment: direction right? mergeable? needs changes?
 2. **Findings** — each gate survivor rendered as an atom (below). If nothing survives, say so plainly ("沒看到要改的地方") — never pad a clean verdict or manufacture nits.
    **組裝時去重一次。** 把每則在 gate 第 6 關寫下的那句動作排在一起,**同一個 code 物件上的同一個動作**只留一則——留 `file:line` 指向作者真的會打開的那一處,其餘併進去。判準是**物件**不是動詞:兩個不同檔案的 typo 各自成一則,而「把這幾份 PR 一起合」與「補上那份 values 缺的欄位」是同一則。這一步只能在所有候選都在手之後跑,所以它住在這裡而不是 gate 裡;PR 數量越多越需要,因為同一個落地順序問題可以在每份 PR 上各寫一則、每則都是真的、每則都過關,作者收到的是重複的 comment。
 
