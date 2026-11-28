@@ -59,14 +59,6 @@ Quote every `gh api` path that carries a query string: `gh api "repos/o/r/conten
 
 Two arguments are quoted unconditionally, whatever they contain: the value of `--include=` (`grep -rn x --include='*.go'`) and the argument to `--jq` (`--jq '.headRefOid[0:8]'`). Both routinely carry a glob or a bracket, and in one session (2026-10-16) each was written bare and aborted the command.
 
-## Bash: zsh Aborts the Rest of the Call on a Word Starting With `=`
-
-`echo a; echo ====; echo b` prints `a`, then `(eval):1: === not found`, and stops — `b` never prints and the call exits 1. zsh reads a leading `=` as `=cmd` (expand to the command's path), finds no command `===`, and aborts **everything after it in the call** — later `;`-joined commands and later lines alike; only a `( … )` subshell contains it. Used as a section separator between reads, it silently drops every read after it, and the error reads as one of those reads failing.
-
-The same trap fires on `[ "$a" == "$b" ]`: `==` is a word starting with `=`, so it dies with `= not found`.
-
-Write separators as `echo '---'`, use `=` (not `==`) inside `[ ]`, and quote any other argument that starts with `=`.
-
 ## Bash: zsh Eats the First Letter After `$VAR:`
 
 The Bash tool's shell is zsh, which parses the letter right after `$VAR:` as a history modifier and consumes it. `git show $H:rootfs/x` expands to `...xootfs/x` — the `r` is gone, so the failure reads as a typo in the path rather than a quoting bug; `$H:src/x` dies with `bad substitution` instead (`r h t e` confirmed eaten, `s` errors). `$H:docs/x` and `$H:main` are untouched, which is what makes this look intermittent.

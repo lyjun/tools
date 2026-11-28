@@ -307,7 +307,7 @@ For multiple PRs, structure it:
 
 0. **規格出處** — 報告第一行。照抄 Step 1 產品規格列的連結,寫成「這組 PR 對應 <規格名> — <連結>」;
    對應多份規格就一份一行,沒有對應規格就照抄「查過需求 repo,沒有對應規格」。
-1. **Overall picture** — the Step 1 briefing, verbatim or tightened: topology, shared contract, the product-spec anchor, the object's lifecycle, the entry-point walk (進入點清單 + 每個入口的 base 對 head 表), timing. This slot is where that briefing lands, which is why Step 1 does not emit it on its own; do not write a second, narrower version here.
+1. **Overall picture** — the Step 1 briefing, verbatim or tightened: topology, shared contract, the product-spec anchor, the object's lifecycle, the entry-point walk (進入點清單 + 每個入口的 base 對 head diff 區塊), timing. This slot is where that briefing lands, which is why Step 1 does not emit it on its own; do not write a second, narrower version here.
 2. **Seam verdicts** — the core; each cites both sides' `file:line`.
 3. **Per-PR sections** — one per PR, headed by `repo#number`.
 

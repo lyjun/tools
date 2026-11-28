@@ -97,9 +97,9 @@ No field involved (a pure status-code change) → write `欄位:無(走錯誤路
 **改動前後的流程:每個進入點各走一次。** small tier 以外一律做,寫進 `理解`,分兩步,兩步的產物都要出現:
 
 1. **列進入點。** diff 改到的每個非測試函式,用 `git grep` 找它的呼叫者,一路往上找到外部觸發的入口——RPC / HTTP handler、CLI 指令、背景迴圈或 timer、開機或啟動時跑的步驟。每個入口一列:`<入口> file:line → … → <改到的函式>`。新函式還沒有呼叫者時寫「無呼叫者」。清單是從 diff 機械地推出來的,不是從 PR 描述挑的——描述只會寫作者設計的那條主線。
-2. **每個入口走一次 base 對 head。** 一個入口一張 fenced ```text 表,左欄 base、右欄 head,一步一列,從入口被觸發開始走到流程結束。每一步寫它讀、寫、啟動或重啟了什麼(目錄、檔案、狀態、服務);head 與 base 不同的列在行尾標 `◀`;某一步的 `失敗:` 行 base 與 head 不同時,那一步也標 `◀`。每個會失敗的步驟底下加一行 `失敗:<之後每個狀態是什麼>`,base 與 head 各寫一次——失敗後誰清理、在哪裡清、使用者看不看得到,都寫在這一行。這一行寫進的每個標記檔、旗標或狀態欄位,用 `git grep` 找出讀它的程式,把讀取者讀到之後做的動作接著寫進同一行,一路追到沒有新的動作為止;讀取者是第 1 步那幾種外部觸發的入口時,寫出它什麼時候觸發;不是時,再往上找它的呼叫者直到那種入口,寫出那個入口什麼時候觸發。
+2. **每個入口走一次 base 對 head。** 入口名稱寫成區塊外的一行粗體,底下一個 fenced ```diff 區塊,單欄(CJK 破壞多欄對齊),從入口被觸發開始走到流程結束。每一步寫它讀、寫、啟動或重啟了什麼(目錄、檔案、狀態、服務);base 與 head 相同的步驟寫一行、行首空一格,不同的寫兩行,`-` 是 base、`+` 是 head。每個會失敗的步驟底下縮排加一行 `失敗:<之後每個狀態是什麼>`,base 與 head 相同時寫一行、行首空一格,不同時 `-` 與 `+` 各一行,只有一邊有這個失敗出口時只寫那一邊的一行——失敗後誰清理、在哪裡清、使用者看不看得到,都寫在這一行。這一行寫進的每個標記檔、旗標或狀態欄位,用 `git grep` 找出讀它的程式,把讀取者讀到之後做的動作接著寫進同一行,一路追到沒有新的動作為止;讀取者是第 1 步那幾種外部觸發的入口時,寫出它什麼時候觸發;不是時,再往上找它的呼叫者直到那種入口,寫出那個入口什麼時候觸發。證據與驗證狀態不寫進區塊,寫在區塊後,一種一行:`依據:` 寫誰比對過什麼,`驗證狀態:` 寫驗過什麼、哪個平台還沒驗;區塊只放步驟與 `失敗:` 行,混進去讀者分不出哪一行是流程。
 
-兩個入口走出來完全相同時合成一張,寫明合了哪幾個。入口超過 5 個時,先完整走經過 diff 改動最多的那幾條;其餘入口只要有任何一步標得出 `◀`,照樣列表,但只列標 `◀` 的步驟與它們的 `失敗:` 行;只有 base 與 head 完全相同的入口,才能寫成一行「與 <入口> 相同」。
+兩個入口走出來完全相同時合成一個區塊,寫明合了哪幾個。入口超過 5 個時,先完整走經過 diff 改動最多的那幾條;其餘入口只要有任何一行帶 `-` 或 `+`,照樣寫區塊,但只列帶 `-` 或 `+` 的行;只有 base 與 head 完全相同的入口,才能寫成一行「與 <入口> 相同」。
 
 理由:「一個物件的一生」這種說明沿著物件走,不產生那個物件的入口就不會出現。實例:一組 stacked PR 讓某條升級路徑把目標 manifest 先存成 pending;五次獨立重寫生命週期段,五次都只寫了那條路徑,沒有一次走另一條由本機自己發起、不產生 pending 的升級——而 diff 正好在那條路徑的八個失敗出口加了背景換回工具的行為,直到使用者在討論中追問初始化前後的差異才浮上來。
 
@@ -391,7 +391,7 @@ Look beyond code quality — actively examine the design decisions:
 - **內部一致性**: Are the PR description, code comments, and function docstrings consistent with each other?
 - **分支對比驗證**: When comparing behavior between two code paths, cite the file:line of each path's data producer — not just the local code inside each branch. Producers are where invariants (sort order, state lifecycle, ctx ownership) get established; branch internals are only consumers. Looking only at branch-internal code yields false symmetry conclusions ("branch A does X, branch B doesn't") when the invariant was actually set upstream.
 
-**失敗出口與自動動作表(small tier 以外必填,寫進內部報告)。** 從 diff 列出這次新增或改了行為的每一個**失敗出口**(回錯誤、rollback、cleanup、discard 的分支)與每一個**自動動作**(背景迴圈、喚醒、重試、timer、啟動或開機時補做),一個一列。〈理解〉那張進入點流程表上標 `◀` 的失敗行都要在這裡有一列。七欄都填,查不到寫「未查:<原因>」,不留空:
+**失敗出口與自動動作表(small tier 以外必填,寫進內部報告)。** 從 diff 列出這次新增或改了行為的每一個**失敗出口**(回錯誤、rollback、cleanup、discard 的分支)與每一個**自動動作**(背景迴圈、喚醒、重試、timer、啟動或開機時補做),一個一列。〈理解〉進入點流程區塊裡帶 `-` 或 `+` 的 `失敗:` 行都要在這裡有一列。七欄都填,查不到寫「未查:<原因>」,不留空:
 
 | 欄 | 寫什麼 |
 |---|---|

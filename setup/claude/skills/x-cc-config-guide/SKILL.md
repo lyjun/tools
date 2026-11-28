@@ -96,7 +96,7 @@ python3 ~/.claude/skills/x-cc-config-guide/scripts/portability-check.py --config
 - 合法值：`low / medium / high / xhigh / max`。官方文件（code.claude.com/docs/en/skills 的 frontmatter 參考表）列這五個並註明「available levels depend on the model」。「haiku 不支援 effort」只對 Haiku 4.5 成立；Claude Haiku 5.5 在 API 上支援全部五級（預設 `medium`），經 skill frontmatter 是否傳遞未複驗
 - **主 session 內呼叫時 `effort:` 是否生效，目前是未解的衝突**——本機 2026-08-19 的量測說不生效（見「Skill model 與 effort 的實際效力」），但 2026-08-24 在 v2.1.241 上的定向實測說生效：`effort: xhigh` 的 skill 在 `--effort low` 的 session 下於主 session 內呼叫回報 `xhigh`，加了 `context: fork` 也是 `xhigh`。兩者差 5 天且跨版本，可能是機制已修。要據此做成本判斷前先重跑量測，不要挑一邊當定論
 - **這條衝突只涵蓋 `effort:`。** 08-24 那次定向實測測的是 effort。`model:` 那半已於 2026-09-06 在 v2.1.263 上複驗結案（見〈Skill model 與 effort 的實際效力〉）：分呼叫路徑，`/skill` 生效、Skill tool 中途載入不生效。effort 這半沒有對應的複驗，本節的衝突維持未解——不要拿 model 的結論外推到 effort，兩者是分開量的。另外 08-24 那次定向實測**沒有記錄呼叫路徑**，而路徑分裂本身就是這個衝突的候選解釋之一，所以 effort 的任何複驗都必須把 `/skill` 與 Skill tool 中途載入分開量，否則會像 08-19 那樣把兩個不同結果混成一個結論
-- 合法值分歧已於 2026-08-24 結案：先前記錄的「現存 skill 用 `normal`」指的是 `arx-cluster-ops`，`normal` 經官方文件確認不在合法值內，該檔已改為 `effort: medium`。無效值的處置無文件，實測是靜默忽略、退回 session 的 `effortLevel`。第一方參照：`plugins/.../claude-security/agents/` 用 `medium` 與 `xhigh`，無任何第一方檔案用 `normal`
+- 不在上列五個值裡的值（例如 `normal`）處置無文件，實測是靜默忽略、退回 session 的 `effortLevel`。第一方參照：`plugins/.../claude-security/agents/` 用 `medium` 與 `xhigh`
 
 ### Orchestrate + Subagent 分層
 
