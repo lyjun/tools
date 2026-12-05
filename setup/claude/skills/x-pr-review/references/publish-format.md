@@ -94,6 +94,10 @@ icon 是 label 的**視覺別名**——同一軸、純掃讀用,不承載第二
     會與 fence 互斥。
   - 單欄 / 線性箭頭流不需欄位對齊,CJK 安全;真 2D 多 lane 才要 lane 骨架維持全
     ASCII、中文註解擺箭頭右側(欄位內塞 CJK 會跨字型爆版)。
+  - **兩方以上的互動**(誰對誰送了什麼、誰等誰)改用 fenced `mermaid` 的
+    `sequenceDiagram`:GitHub 會渲染成泳道圖,不必手排 lane。參與者用
+    `participant X as <名稱>` 宣告,分岔用 `alt <情況> … else <情況> … end`,PR 前 / 後
+    就是兩個分支。內部報告用 SKILL.md〈改動前後的流程〉的編號互動清單,貼文時換成這種圖。
 
 - **什麼進 `issue (non-blocking)`**:只收**具體 failure mode 或 ops risk**(API
   bump 靜默 no-op、無 event/metric 的 wedged 狀態、特定未來條件才咬的 guard)——
@@ -141,7 +145,7 @@ LGTM 👍
 
 ### 🔴 [F1] issue (blocking): <subject 一行抓重點>
 
-問題：<什麼壞了、誰承受、什麼條件下會發生;時序 / 流程 / loop 放進 codeblock(箭頭流 / swim-lane),把先後、handoff 畫出來>
+問題：<什麼壞了、誰承受、什麼條件下會發生;時序 / 流程 / loop 放進 codeblock(單方用 text 箭頭流,兩方以上互動用 mermaid sequenceDiagram),把先後、handoff 畫出來>
 建議：<修法> `file:line`
 
 ### 🟡 [F2] issue (non-blocking): <subject>

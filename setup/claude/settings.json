@@ -151,10 +151,6 @@
     "command": "~/.claude/statusline-command.sh",
     "padding": 0
   },
-  "subagentStatusLine": {
-    "type": "command",
-    "command": "~/.claude/subagent-statusline-command.sh"
-  },
   "enabledPlugins": {
     "skill-creator@claude-plugins-official": false,
     "frontend-design@anthropic-plugin-directory": false,

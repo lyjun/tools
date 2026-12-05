@@ -253,13 +253,18 @@ if [[ -n "$five_hour_pct" || -n "$seven_day_pct" ]]; then
             rate_7d_color="$RED"
         fi
 
-        # Under 100h show hours so "2d" can't be misread; both units are ceilings
+        # Under 100h show hours so "2d" can't be misread, and under 100m show minutes
+        # so "1h" can't be misread; all units are ceilings
         # ("↓ 5d" = resets within 5 days, i.e. 96–120h left).
         seven_secs=$((seven_day_reset - now))
         if [[ $(( (seven_secs + 3599) / 3600 )) -ge 100 ]]; then
             seven_countdown="↓ $(( (seven_secs + 86399) / 86400 ))d"
-        else
+        elif [[ $(( (seven_secs + 59) / 60 )) -ge 100 ]]; then
             seven_countdown="↓ $(format_hours_ceil $seven_secs)"
+        elif [[ $seven_secs -le 0 ]]; then
+            seven_countdown="↓ 0m"
+        else
+            seven_countdown="↓ $(( (seven_secs + 59) / 60 ))m"
         fi
         [[ -n "$rate_parts" ]] && rate_parts="${rate_parts} ${SUBTEXT0}/${RESET} "
         rate_parts="${rate_parts}${rate_7d_color}${seven_countdown} ${seven_remain}%${RESET}"
